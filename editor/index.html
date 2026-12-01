@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ultimate Script Studio — Interactive Editor</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #161b22;
+    --panel-2: #1c222b;
+    --border: #30363d;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --accent: #58a6ff;
+    --accent-dim: rgba(88, 166, 255, 0.14);
+    --pass: #3fb950;
+    --pass-bg: rgba(63, 185, 80, 0.14);
+    --warn: #d29922;
+    --warn-bg: rgba(210, 153, 34, 0.14);
+    --fail: #f85149;
+    --fail-bg: rgba(248, 81, 73, 0.14);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  .app {
+    display: grid;
+    grid-template-rows: 54px 1fr;
+    height: 100vh;
+    overflow: hidden;
+  }
+
+  /* Top Bar */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    gap: 12px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+  }
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+  }
+  .metrics {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .pill.pass { background: var(--pass-bg); border-color: var(--pass); color: var(--pass); }
+  .pill.warn { background: var(--warn-bg); border-color: var(--warn); color: var(--warn); }
+  .pill.fail { background: var(--fail-bg); border-color: var(--fail); color: var(--fail); }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  button, select {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  button:hover, select:hover { border-color: var(--accent); }
+  button.primary {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* 3-Column Workspace */
+  .workspace {
+    display: grid;
+    grid-template-columns: 270px 1fr 310px;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .sidebar {
+    background: var(--panel);
+    overflow-y: auto;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .sidebar.left { border-right: 1px solid var(--border); }
+  .sidebar.right { border-left: 1px solid var(--border); }
+
+  .section-title {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--muted);
+    margin: 0 0 8px 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Blueprint Slots */
+  .slot-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .slot-card {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    cursor: pointer;
+    transition: border-color 0.15s, transform 0.1s;
+  }
+  .slot-card:hover { border-color: var(--accent); }
+  .slot-card.active { border-color: var(--accent); background: var(--accent-dim); }
+  .slot-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .slot-name { font-weight: 600; font-size: 13px; }
+  .slot-desc { font-size: 11.5px; color: var(--muted); }
+  .badge {
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    white-space: nowrap;
+  }
+  .badge.pass { background: var(--pass-bg); color: var(--pass); }
+  .badge.fail { background: var(--fail-bg); color: var(--fail); }
+  .badge.opt  { background: var(--panel); color: var(--muted); border: 1px solid var(--border); }
+
+  .lockin-controls {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .lockin-controls select { width: 100%; font-size: 11.5px; }
+  .lockin-controls button { width: 100%; font-size: 11.5px; }
+
+  /* Center Pane */
+  .center {
+    display: grid;
+    grid-template-rows: 1fr 240px;
+    overflow: hidden;
+    background: var(--bg);
+  }
+  .editor-wrap {
+    display: grid;
+    grid-template-columns: 44px 1fr;
+    overflow: hidden;
+    position: relative;
+  }
+  .gutter {
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 14px 6px;
+    text-align: right;
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--muted);
+    overflow: hidden;
+    user-select: none;
+  }
+  .gutter-line { height: 20.8px; }
+  .gutter-line.flagged { color: var(--fail); font-weight: 700; }
+
+  #scriptInput {
+    width: 100%;
+    height: 100%;
+    border: none;
+    outline: none;
+    resize: none;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    line-height: 1.6;
+    padding: 14px 16px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+
+  /* Diagnostics Panel */
+  .diagnostics {
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .diag-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    border-bottom: 1px solid var(--border);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .diag-tabs { display: flex; gap: 6px; }
+  .diag-tabs button.active {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .diag-list {
+    overflow-y: auto;
+    padding: 8px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .diag-item {
+    display: grid;
+    grid-template-columns: 24px 1fr auto;
+    align-items: start;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--panel-2);
+    border-left: 3px solid var(--border);
+    font-size: 12.5px;
+  }
+  .diag-item.pass { border-left-color: var(--pass); }
+  .diag-item.fail { border-left-color: var(--fail); }
+  .diag-num { font-family: var(--mono); font-size: 11px; color: var(--muted); padding-top: 1px; }
+  .diag-rule { font-weight: 600; }
+  .diag-msg { color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .diag-fix { color: var(--accent); font-size: 11.5px; margin-top: 3px; }
+  .line-chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--fail-bg);
+    color: var(--fail);
+    cursor: pointer;
+    border: 1px solid rgba(248, 81, 73, 0.35);
+    margin-left: 4px;
+  }
+  .line-chip:hover { border-color: var(--fail); }
+
+  /* Right Sidebar */
+  .card {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 12px;
+  }
+  .gate-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(48, 54, 61, 0.5);
+    font-size: 12.5px;
+    cursor: pointer;
+  }
+  .gate-item:last-child { border-bottom: none; padding-bottom: 0; }
+  .gate-item input[type="checkbox"] {
+    margin-top: 3px;
+    accent-color: var(--pass);
+    cursor: pointer;
+  }
+  .gate-item.checked span { color: var(--pass); text-decoration: line-through; opacity: 0.85; }
+
+  .rulebook-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .rulebook-body {
+    max-height: 220px;
+    overflow-y: auto;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: pre-wrap;
+    font-family: var(--mono);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px;
+  }
+  .chip-wrap {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 8px;
+  }
+  .anti-chip {
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--warn-bg);
+    color: var(--warn);
+    border: 1px solid rgba(210, 153, 34, 0.35);
+  }
+  .hidden-input { display: none; }
+
+  @media (max-width: 1024px) {
+    .workspace { grid-template-columns: 220px 1fr 250px; }
+  }
+  @media (max-width: 820px) {
+    .app { height: auto; overflow: visible; }
+    .workspace { grid-template-columns: 1fr; height: auto; overflow: visible; }
+    .center { grid-template-rows: 360px 260px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Toolbar -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>Ultimate Script Studio</span>
+    </div>
+    <div class="metrics">
+      <span id="scoreBadge" class="pill fail">0/13 Audit</span>
+      <span id="wordBadge" class="pill">0 words (130–260)</span>
+      <span id="timeBadge" class="pill">00:00 @ 150 WPM</span>
+    </div>
+    <div class="actions">
+      <button id="btnSample" class="primary" title="Load a clean 13/13 passing script">Load Sample 13/13 Script</button>
+      <button id="btnFlawed" title="Load a script with common errors">Load Flawed Demo</button>
+      <button id="btnLoadDraft">Load .md/.json</button>
+      <button id="btnSaveMd">Save .md</button>
+      <button id="btnSaveJson">Save .json</button>
+      <input id="draftFileInput" class="hidden-input" type="file" accept=".md,.txt,.json">
+    </div>
+  </header>
+
+  <!-- 3-Column Workspace -->
+  <div class="workspace">
+    <!-- Left Sidebar: Script Blueprint -->
+    <aside class="sidebar left">
+      <div>
+        <h2 class="section-title">Script Blueprint</h2>
+        <div class="slot-list" id="slotList">
+          <div class="slot-card" data-slot="hook">
+            <div class="slot-head">
+              <span class="slot-name">1. Hook</span>
+              <span class="badge fail" id="badge-hook">FAIL</span>
+            </div>
+            <div class="slot-desc">Line 1: <=15 words, zero runway, clear tension or payoff.</div>
+          </div>
+
+          <div class="slot-card" data-slot="lockin">
+            <div class="slot-head">
+              <span class="slot-name">2. Lock-In Zone</span>
+              <span class="badge fail" id="badge-lockin">FAIL</span>
+            </div>
+            <div class="slot-desc">Lines 2–4: Reinforce hook + name your method by Line 3.</div>
+            <div class="lockin-controls" onclick="event.stopPropagation()">
+              <select id="lockinPathSelect" aria-label="Lock-In Path">
+                <option value="1">1. Tease Proof</option>
+                <option value="2">2. Tease Transformation</option>
+                <option value="3">3. Clarifying Contrast</option>
+                <option value="4">4. Magic Box Named Concept</option>
+                <option value="5">5. Proactive Objection Handling</option>
+                <option value="6">6. Double Down</option>
+              </select>
+              <button id="btnInsertLockin" class="primary">+ Insert Starter Line</button>
+            </div>
+          </div>
+
+          <div class="slot-card" data-slot="body1">
+            <div class="slot-head">
+              <span class="slot-name">3. Body Block 1</span>
+              <span class="badge fail" id="badge-body1">FAIL</span>
+            </div>
+            <div class="slot-desc">3–5 tight sentences. Vary length, stay <=20 words/sentence.</div>
+          </div>
+
+          <div class="slot-card" data-slot="rehook">
+            <div class="slot-head">
+              <span class="slot-name">4. Rehook (~20–25s)</span>
+              <span class="badge fail" id="badge-rehook">FAIL</span>
+            </div>
+            <div class="slot-desc">Curiosity reset around 45–95 words to prevent mid-drop.</div>
+          </div>
+
+          <div class="slot-card" data-slot="body2">
+            <div class="slot-head">
+              <span class="slot-name">5. Body Block 2</span>
+              <span class="badge fail" id="badge-body2">FAIL</span>
+            </div>
+            <div class="slot-desc">Second distinct block: payoff, example, or actionable step.</div>
+          </div>
+
+          <div class="slot-card" data-slot="body3">
+            <div class="slot-head">
+              <span class="slot-name">6. Optional Body Block 3</span>
+              <span class="badge opt" id="badge-body3">OPT</span>
+            </div>
+            <div class="slot-desc">Extra proof or nuance if under the 260-word budget.</div>
+          </div>
+
+          <div class="slot-card" data-slot="cta">
+            <div class="slot-head">
+              <span class="slot-name">7. Value-Ramp CTA</span>
+              <span class="badge fail" id="badge-cta">FAIL</span>
+            </div>
+            <div class="slot-desc">Final lines: topic-aligned net-give next step.</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Workspace: Live Drafting & Inline Linter -->
+    <main class="center">
+      <div class="editor-wrap">
+        <div class="gutter" id="gutter"></div>
+        <textarea id="scriptInput" spellcheck="false" placeholder="Write or paste your short-form script here... (One sentence or beat per line, blank lines between blocks)"></textarea>
+      </div>
+
+      <section class="diagnostics">
+        <div class="diag-header">
+          <span id="diagSummary">Inline Audit Diagnostics</span>
+          <div class="diag-tabs">
+            <button id="tabFailing" class="active">Failing Only</button>
+            <button id="tabAll">All 13 Rules</button>
+          </div>
+        </div>
+        <div class="diag-list" id="diagList"></div>
+      </section>
+    </main>
+
+    <!-- Right Sidebar: Rulebook & Human Substance Gate -->
+    <aside class="sidebar right">
+      <div class="card">
+        <h2 class="section-title">
+          <span>Human Substance Gate</span>
+          <span id="gateCount">0/4</span>
+        </h2>
+        <label class="gate-item">
+          <input type="checkbox" class="gate-cb">
+          <span>1. Is it genuinely interesting to me?</span>
+        </label>
+        <label class="gate-item">
+          <input type="checkbox" class="gate-cb">
+          <span>2. Is it as short as it can be?</span>
+        </label>
+        <label class="gate-item">
+          <input type="checkbox" class="gate-cb">
+          <span>3. Does the hook stand on its own?</span>
+        </label>
+        <label class="gate-item">
+          <input type="checkbox" class="gate-cb">
+          <span>4. What do I feel when listening back?</span>
+        </label>
+      </div>
+
+      <div class="card">
+        <div class="rulebook-meta">
+          <h2 class="section-title" style="margin:0;">Copywriting Rulebook</h2>
+          <button id="btnLoadRulebook">Load .md</button>
+          <input id="rulebookFileInput" class="hidden-input" type="file" accept=".md,.txt">
+        </div>
+        <div id="rulebookSource" style="font-size:11px; color:var(--muted); margin-bottom:6px;">
+          Built-in default rules active
+        </div>
+        <div class="rulebook-body" id="rulebookPreview"></div>
+        <div style="margin-top:10px;">
+          <div class="section-title" style="margin-bottom:4px;">Active Anti-Words (Rule 8)</div>
+          <div class="chip-wrap" id="antiWordChips"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // --- Built-in Defaults & Presets ---
+  const DEFAULT_RULEBOOK = `# Copywriting Rulebook (Default)
+- Cut runway lead-ins. Start inside the tension.
+- Name your concept by Line 3 so viewers can repeat it.
+- Vary sentence length: punch short, expand medium, never drone.
+- Cap every sentence at 20 words for clean read-aloud breath.
+- Reset curiosity at 45-95 words (~20-25s) before retention dips.
+- End with a Value-Ramp CTA that gives more than it asks.
+
+## Anti-Words
+- just
+- actually
+- really
+- basically
+- literally
+- kind of
+- sort of`;
+
+  const LOCKIN_STARTERS = {
+    '1': 'I tested this on 47 scripts last month, and retention jumped 38%.',
+    '2': 'Watch how this turns a flat 20-second drop into a full-watch loop.',
+    '3': 'Most creators front-load context, whereas top performers front-load tension.',
+    '4': 'I call this the "Velcro Hook" method, and it works in three lines.',
+    '5': 'You might think shorter scripts lose depth, but the opposite happens.',
+    '6': 'If you miss this single beat, the rest of your video never gets seen.'
+  };
+
+  const SAMPLE_13_SCRIPT = `Most short-form scripts die in the first three seconds.
+I audited 50 viral shorts, and every winner used the "Three-Beat Lock" method.
+They never warm up.
+
+Start with one sharp claim under fifteen words.
+Cut throat-clearing intros.
+Then give viewers a concrete reason to stay on line two.
+Name your framework early so the brain has a sticky mental hook to hold.
+
+Here's the catch most writers miss.
+Even a killer opening collapses fast if every single sentence sounds identical.
+Mix four-word punches with longer explanations.
+Your ear catches rhythm before your brain ever parses logic.
+
+Next, cut every hedge word on sight.
+Read your draft out loud.
+Whenever you stumble for breath, split that long line into two crisp beats.
+Keep the whole script tight between 130 and 260 words.
+
+Grab the free 13-point audit checklist linked below and run it on your next draft.`;
+
+  const FLAWED_DEMO_SCRIPT = `Hey guys, welcome back! In this video today we're going to talk about how to write better YouTube scripts for your channel.
+I basically just want to share some tips that are really helpful.
+You should literally kind of make sure your script is good.
+
+Writing a good script takes time and effort every single day.
+Planning your video structure helps you stay focused on the topic.
+Editing your draft carefully will make your final video much stronger.
+And also you should remember that when you are writing a sentence that goes on and on without stopping for breath it becomes way too long for viewers to follow easily on mobile.
+
+Insert your [PLACEHOLDER] story here about the the time it worked
+Thanks for watching, see you next time`;
+
+  const BASE_FILLERS = ['just', 'actually', 'really', 'basically', 'literally', 'kind of', 'sort of'];
+
+  // --- State ---
+  let activeAntiWords = [...BASE_FILLERS];
+  let diagFilter = 'failing'; // 'failing' | 'all'
+
+  // --- DOM Refs ---
+  const scriptInput = document.getElementById('scriptInput');
+  const gutter = document.getElementById('gutter');
+  const scoreBadge = document.getElementById('scoreBadge');
+  const wordBadge = document.getElementById('wordBadge');
+  const timeBadge = document.getElementById('timeBadge');
+  const diagList = document.getElementById('diagList');
+  const diagSummary = document.getElementById('diagSummary');
+  const tabFailing = document.getElementById('tabFailing');
+  const tabAll = document.getElementById('tabAll');
+  const rulebookPreview = document.getElementById('rulebookPreview');
+  const rulebookSource = document.getElementById('rulebookSource');
+  const antiWordChips = document.getElementById('antiWordChips');
+  const gateCount = document.getElementById('gateCount');
+
+  // --- Parsing Helpers ---
+  const SLOT_PREFIX_RE = /^\s*(?:\*\*[^*]{1,30}:\*\*\s*|__[^_]{1,30}:__\s*|(?:Hook|Lock[- ]?In(?:\s+Zone)?|Body(?:\s+Block)?\s*\d*|Re-?hook|Bridge|Transition|CTA|Call\s+to\s+Action|Outro|Intro|Payoff|Line\s*\d+)\s*:\s*)/i;
+  const HEADING_OR_HR_RE = /^\s*(?:#{1,6}\s+|[-*_]{3,}\s*$)/;
+  const ABBREV_RE = /\b(?:Dr|Mr|Mrs|Ms|Prof|Sr|Jr|vs|etc|e\.g|i\.e|U\.S|U\.K)\./gi;
+  const DECIMAL_RE = /(?<=\d)\.(?=\d)/g;
+
+  function getWords(text) {
+    const m = text.match(/[A-Za-z0-9]+(?:['’.-][A-Za-z0-9]+)*/g);
+    return m ? m : [];
+  }
+
+  function stripInlineMd(text) {
+    return text
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/__([^_]+)__/g, '$1')
+      .replace(/`([^`]+)`/g, '$1')
+      .trim();
+  }
+
+  function splitSentencesOnLine(line) {
+    let protectedText = line.replace(DECIMAL_RE, '\x00');
+    protectedText = protectedText.replace(ABBREV_RE, m => m.replace(/\./g, '\x00'));
+    const parts = protectedText.trim().split(/(?:(?<=[.!?])|(?<=[.!?]["'”’]))\s+/);
+    return parts.map(p => p.replace(/\x00/g, '.').trim()).filter(Boolean);
+  }
+
+  function parseAntiWordsFromRulebook(md) {
+    const found = new Set(BASE_FILLERS);
+    let inSection = false;
+    md.split(/\r?\n/).forEach(raw => {
+      const stripped = raw.trim();
+      if (stripped.startsWith('## ')) {
+        inSection = stripped.toLowerCase() === '## anti-words';
+        return;
+      }
+      if (!inSection) return;
+      if (stripped.startsWith('- ')) {
+        let item = stripped.slice(2).trim();
+        item = item.replace(/\s*\([^)]*\)\s*$/, '').trim();
+        item = item.replace(/^[`*_"' ]+|[`*_"' ]+$/g, '').toLowerCase();
+        if (item && !item.startsWith('(')) found.add(item);
+      }
+    });
+    return Array.from(found);
+  }
+
+  function extractSpokenLines(rawText) {
+    const spoken = [];
+    rawText.split(/\r?\n/).forEach((raw, idx) => {
+      const trimmed = raw.trim();
+      if (!trimmed || HEADING_OR_HR_RE.test(trimmed)) return;
+      const cleaned = stripInlineMd(trimmed.replace(SLOT_PREFIX_RE, ''));
+      if (!cleaned) return;
+      spoken.push({ text: cleaned, line: idx + 1 });
+    });
+    return spoken;
+  }
+
+  function extractSentencesWithLines(rawText) {
+    const sentences = [];
+    let cumulativeWords = 0;
+
+    extractSpokenLines(rawText).forEach(({ text, line }) => {
+      splitSentencesOnLine(text).forEach(s => {
+        const words = getWords(s);
+        if (words.length === 0) return;
+        const startWord = cumulativeWords + 1;
+        cumulativeWords += words.length;
+        sentences.push({
+          text: s,
+          words,
+          wordCount: words.length,
+          line,
+          startWord,
+          endWord: cumulativeWords
+        });
+      });
+    });
+    return sentences;
+  }
+
+  function extractParagraphBlocks(rawText) {
+    const lines = rawText.split(/\r?\n/);
+    const blocks = [];
+    let current = null;
+    lines.forEach((raw, idx) => {
+      const trimmed = raw.trim();
+      if (!trimmed || HEADING_OR_HR_RE.test(trimmed)) {
+        if (current) {
+          blocks.push(current);
+          current = null;
+        }
+        return;
+      }
+      const cleaned = stripInlineMd(trimmed.replace(SLOT_PREFIX_RE, ''));
+      if (!cleaned) return;
+      if (!current) current = { startLine: idx + 1, endLine: idx + 1, lines: [] };
+      current.lines.push({ text: cleaned, line: idx + 1 });
+      current.endLine = idx + 1;
+    });
+    if (current) blocks.push(current);
+    return blocks;
+  }
+
+  // --- 13-Point Audit Engine ---
+  function runAudit(rawText) {
+    const lines = rawText.split(/\r?\n/);
+    const nonEmptyLines = extractSpokenLines(rawText);
+    const sentences = extractSentencesWithLines(rawText);
+    const totalWords = sentences.reduce((sum, s) => sum + s.wordCount, 0);
+    const blocks = extractParagraphBlocks(rawText);
+
+    const line1 = nonEmptyLines[0] || { text: '', line: 1 };
+    const line1Words = getWords(line1.text);
+
+    const results = [];
+
+    // 1. No Runway Lead-In
+    {
+      const runwayRe = /\b(in this video|today we['’]?re going to|today we are going to|let['’]?s talk about|lets talk about|hey guys|welcome back)\b/i;
+      const hit = line1.text.match(runwayRe);
+      const pass = nonEmptyLines.length > 0 && !hit;
+      results.push({
+        id: 1,
+        name: 'No Runway Lead-In',
+        pass,
+        lines: pass ? [] : [line1.line],
+        message: pass
+          ? 'Line 1 starts directly without throat-clearing.'
+          : (hit ? `Runway phrase "${hit[0]}" found on Line ${line1.line}.` : 'Add a hook on Line 1.'),
+        fix: 'Delete the intro phrase and start directly with the core claim or tension.'
+      });
+    }
+
+    // 2. Tight Hook Length (Line 1 <= 15 words)
+    {
+      const wc = line1Words.length;
+      const pass = wc > 0 && wc <= 15;
+      results.push({
+        id: 2,
+        name: 'Tight Hook Length',
+        pass,
+        lines: pass ? [] : [line1.line],
+        message: pass
+          ? `Line 1 is ${wc} words (<= 15 limit).`
+          : (wc === 0 ? 'Line 1 is empty.' : `Line 1 has ${wc} words (max 15).`),
+        fix: 'Trim Line 1 to 15 words or fewer for an immediate scroll-stop.'
+      });
+    }
+
+    // 3. Hook Outcome/Tension Clarity
+    {
+      const tensionRe = /(?:\d|%|\$|\?|\b(?:stop|never|why|how|mistake|mistakes|secret|without|instead|most|wrong|kill|die|double|triple|cut|fix|faster|better|lost|lose|cost|truth|trap|fail|avoid|hidden|break|broken|beats|works|working|only|every|nobody)\b)/i;
+      const pass = line1Words.length >= 4 && tensionRe.test(line1.text);
+      results.push({
+        id: 3,
+        name: 'Hook Outcome/Tension Clarity',
+        pass,
+        lines: pass ? [] : [line1.line],
+        message: pass
+          ? 'Line 1 signals a clear topic with tension or payoff.'
+          : 'Line 1 lacks a concrete outcome, contrast, or tension signal.',
+        fix: 'Include a specific stake, number, contrast, or curiosity tension in Line 1.'
+      });
+    }
+
+    // 4. Lock-In Zone Presence (Lines 2-4 match at least one of 6 Lock-In paths)
+    {
+      const lockLines = nonEmptyLines.slice(1, 4);
+      const lockText = lockLines.map(l => l.text).join(' ');
+      const lockPatterns = [
+        { name: 'Tease Proof', re: /\b(\d+|%|tested|audited|studied|analyzed|results?|data|proof|jumped|grew|saved)\b/i },
+        { name: 'Tease Transformation', re: /\b(turns?|transform|from\s+\w+\s+to|into\s+a|before|after|watch\s+how|becomes?)\b/i },
+        { name: 'Clarifying Contrast', re: /\b(instead|whereas|unlike|most\s+\w+\s+(do|try|use|think)|not\s+\w+,\s+but|opposite)\b/i },
+        { name: 'Magic Box Named Concept', re: /(["'“][^"'”]{2,40}["'”])|\b(method|framework|rule|system|loop|effect|formula|protocol|principle|law)\b/i },
+        { name: 'Proactive Objection Handling', re: /\b(you might think|sounds?\s+like|even if|you don['’]?t need|without needing|skeptical|worry)\b/i },
+        { name: 'Double Down', re: /\b(if you miss|without this|this single|never gets|everything else fails|matters most|not only|in fact)\b/i }
+      ];
+      const matched = lockPatterns.filter(p => p.re.test(lockText)).map(p => p.name);
+      const pass = lockLines.length > 0 && matched.length > 0;
+      results.push({
+        id: 4,
+        name: 'Lock-In Zone Presence',
+        pass,
+        lines: pass ? [] : (lockLines.length ? [lockLines[0].line] : [2]),
+        message: pass
+          ? `Matched Lock-In path: ${matched.join(', ')}.`
+          : 'Lines 2–4 do not match any of the 6 Lock-In paths.',
+        fix: 'Use the Lock-In Zone dropdown on the left to insert a proof, contrast, or named-concept line.'
+      });
+    }
+
+    // 5. Named Method by Line 3
+    {
+      const first3 = sentences.slice(0, 3);
+      const first3Text = first3.map(s => s.text).join(' ');
+      const namedRe = /(["'“][^"'”]{2,40}["'”])|\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\s+(?:Method|Framework|Rule|System|Loop|Effect|Formula|Protocol|Principle|Law|Ladder|Trap))\b|\b(framework|rule|method|system|loop|effect|formula|protocol)\b/i;
+      const hit = first3Text.match(namedRe);
+      const pass = first3.length > 0 && !!hit;
+      results.push({
+        id: 5,
+        name: 'Named Method by Line 3',
+        pass,
+        lines: pass ? [] : [first3[1]?.line || first3[0]?.line || 2],
+        message: pass
+          ? `Named concept detected (${hit[0].trim()}).`
+          : 'No named framework, rule, method, or quoted concept in the first 3 sentences.',
+        fix: 'Introduce a sticky named concept (e.g., the "Three-Beat Lock" method) within the first 3 sentences.'
+      });
+    }
+
+    // 6. Sentence Rhythm Variance (no 3 consecutive sentences all within ±3 words)
+    {
+      const flaggedLines = new Set();
+      for (let i = 0; i <= sentences.length - 3; i++) {
+        const a = sentences[i].wordCount;
+        const b = sentences[i + 1].wordCount;
+        const c = sentences[i + 2].wordCount;
+        if (Math.max(a, b, c) - Math.min(a, b, c) <= 3) {
+          flaggedLines.add(sentences[i].line);
+          flaggedLines.add(sentences[i + 1].line);
+          flaggedLines.add(sentences[i + 2].line);
+        }
+      }
+      const pass = sentences.length >= 3 && flaggedLines.size === 0;
+      results.push({
+        id: 6,
+        name: 'Sentence Rhythm Variance',
+        pass,
+        lines: Array.from(flaggedLines),
+        message: pass
+          ? 'Sentence lengths vary cleanly across consecutive beats.'
+          : (sentences.length < 3
+              ? 'Write at least 3 sentences to evaluate rhythm variance.'
+              : '3+ consecutive sentences are within ±3 words of each other.'),
+        fix: 'Break monotony by pairing a 4–6 word punch with a 12–16 word explanation.'
+      });
+    }
+
+    // 7. Single-Sentence Ceiling (no sentence > 20 words)
+    {
+      const over = sentences.filter(s => s.wordCount > 20);
+      const pass = sentences.length > 0 && over.length === 0;
+      results.push({
+        id: 7,
+        name: 'Single-Sentence Ceiling',
+        pass,
+        lines: Array.from(new Set(over.map(s => s.line))),
+        message: pass
+          ? 'Every sentence is 20 words or fewer.'
+          : (sentences.length === 0
+              ? 'No sentences found.'
+              : `${over.length} sentence(s) exceed 20 words (max ${Math.max(...over.map(s => s.wordCount))}).`),
+        fix: 'Split long sentences at conjunctions ("and", "but", "because") for clean breath.'
+      });
+    }
+
+    // 8. Filler & Hedge Word Check
+    {
+      const flaggedLines = new Set();
+      const hits = new Set();
+      const escaped = activeAntiWords.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+      const fillerRe = escaped.length ? new RegExp(`\\b(${escaped.join('|')})\\b`, 'gi') : null;
+      if (fillerRe) {
+        nonEmptyLines.forEach(l => {
+          const matches = l.text.match(fillerRe);
+          if (matches) {
+            flaggedLines.add(l.line);
+            matches.forEach(m => hits.add(m.toLowerCase()));
+          }
+        });
+      }
+      const pass = nonEmptyLines.length > 0 && hits.size === 0;
+      results.push({
+        id: 8,
+        name: 'Filler & Hedge Word Check',
+        pass,
+        lines: Array.from(flaggedLines),
+        message: pass
+          ? 'Zero filler or rulebook anti-words detected.'
+          : (nonEmptyLines.length === 0
+              ? 'No text to check.'
+              : `Found filler/anti-words: ${Array.from(hits).join(', ')}.`),
+        fix: 'Delete hedge words ("just", "actually", "really", etc.) to sharpen authority.'
+      });
+    }
+
+    // 9. Multi-Block Body Structure (at least 2 distinct body blocks)
+    {
+      // Treat blocks between opening (block 0) and CTA (last block) as body, or if >= 3 total blocks with >= 2 multi-sentence blocks
+      const bodyCandidates = blocks.length >= 3 ? blocks.slice(1, -1) : blocks.slice(1);
+      const qualifiedBody = bodyCandidates.filter(b => {
+        const sCount = extractSentencesWithLines(b.lines.map(x => x.text).join('\n')).length;
+        return sCount >= 2;
+      });
+      const pass = qualifiedBody.length >= 2;
+      results.push({
+        id: 9,
+        name: 'Multi-Block Body Structure',
+        pass,
+        lines: pass ? [] : [blocks[1]?.startLine || 5],
+        message: pass
+          ? `${qualifiedBody.length} distinct body blocks detected.`
+          : `Found ${qualifiedBody.length} body block(s); need at least 2 distinct blocks (3–5 sentences each).`,
+        fix: 'Separate your script into clear blank-line paragraphs: Hook/Lock-In, Body 1, Body 2, CTA.'
+      });
+    }
+
+    // 10. Mid-Script Rehook (~20-25s mark, curiosity-reset around 45-95 words)
+    {
+      const rehookRe = /\b(here['’]?s the catch|but here['’]?s|that['’]?s when|the twist|wait|now here['’]?s|except|the problem|most \w+ miss|until|and yet|plot twist|what if|but there['’]?s|here['’]?s why|here['’]?s the trick)\b|\?/i;
+      const windowSentences = sentences.filter(s => s.endWord >= 45 && s.startWord <= 95);
+      const hit = windowSentences.find(s => rehookRe.test(s.text));
+      const pass = !!hit;
+      results.push({
+        id: 10,
+        name: 'Mid-Script Rehook',
+        pass,
+        lines: pass ? [] : (windowSentences[0] ? [windowSentences[0].line] : []),
+        message: pass
+          ? `Curiosity-reset rehook found on Line ${hit.line} (~word ${hit.startWord}).`
+          : 'No curiosity-reset rehook found in the 45–95 word (~20–25s) window.',
+        fix: 'Add a pivot like "Here\'s the catch..." or a sharp question around word 45–95.'
+      });
+    }
+
+    // 11. Aligned Value-Ramp CTA
+    {
+      const lastLines = nonEmptyLines.slice(-2);
+      const ctaText = lastLines.map(l => l.text).join(' ');
+      const ctaRe = /\b(comment|grab|download|link|checklist|template|guide|free|swipe|try|send|save|follow for|get the|click|read|copy)\b/i;
+      const pass = lastLines.length > 0 && ctaRe.test(ctaText);
+      results.push({
+        id: 11,
+        name: 'Aligned Value-Ramp CTA',
+        pass,
+        lines: pass ? [] : (lastLines.length ? [lastLines[lastLines.length - 1].line] : [1]),
+        message: pass
+          ? 'Final lines offer a concrete net-give next step.'
+          : 'Ending lacks a topic-aligned Value-Ramp CTA.',
+        fix: 'End with a clear net-give action (e.g., "Grab the free checklist linked below...").'
+      });
+    }
+
+    // 12. Short-Form Word Budget (130-260 words)
+    {
+      const pass = totalWords >= 130 && totalWords <= 260;
+      results.push({
+        id: 12,
+        name: 'Short-Form Word Budget',
+        pass,
+        lines: [],
+        message: pass
+          ? `${totalWords} words (within 130–260 target).`
+          : `${totalWords} words (target is 130–260 words for ~50–105s spoken).`,
+        fix: totalWords < 130 ? 'Expand Body Block 1 or 2 with a concrete example.' : 'Tighten phrasing to stay under 260 words.'
+      });
+    }
+
+    // 13. Hygiene & Read-Aloud Cleanliness
+    {
+      const hygieneLines = new Set();
+      const issues = [];
+      const dupRe = /\b([A-Za-z]+)\s+\1\b/i;
+      const bracketRe = /\[[^\]]+\]/;
+      const termRe = /[.!?:"”'’]$/;
+
+      nonEmptyLines.forEach(l => {
+        if (dupRe.test(l.text)) {
+          hygieneLines.add(l.line);
+          issues.push(`duplicate word on Line ${l.line}`);
+        }
+        if (bracketRe.test(l.text)) {
+          hygieneLines.add(l.line);
+          issues.push(`leftover [PLACEHOLDER] on Line ${l.line}`);
+        }
+        if (!termRe.test(l.text)) {
+          hygieneLines.add(l.line);
+          issues.push(`missing terminal punctuation on Line ${l.line}`);
+        }
+      });
+      const pass = nonEmptyLines.length > 0 && issues.length === 0;
+      results.push({
+        id: 13,
+        name: 'Hygiene & Read-Aloud Cleanliness',
+        pass,
+        lines: Array.from(hygieneLines),
+        message: pass
+          ? 'No duplicate words, leftover brackets, or missing punctuation.'
+          : (nonEmptyLines.length === 0 ? 'Script is empty.' : issues.slice(0, 3).join('; ') + (issues.length > 3 ? '...' : '')),
+        fix: 'Remove repeated words, fill in [BRACKETS], and end every line with punctuation.'
+      });
+    }
+
+    return { results, totalWords, lines, blocks, sentences };
+  }
+
+  // --- UI Rendering ---
+  function formatRuntime(words) {
+    const secs = Math.round((words / 150) * 60);
+    const m = String(Math.floor(secs / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function jumpToLine(lineNum) {
+    const lines = scriptInput.value.split(/\r?\n/);
+    const target = Math.max(1, Math.min(lineNum, lines.length));
+    let pos = 0;
+    for (let i = 0; i < target - 1; i++) pos += lines[i].length + 1;
+    scriptInput.focus();
+    scriptInput.setSelectionRange(pos, pos + (lines[target - 1]?.length || 0));
+    const lineHeight = 20.8;
+    scriptInput.scrollTop = Math.max(0, (target - 3) * lineHeight);
+    gutter.scrollTop = scriptInput.scrollTop;
+  }
+
+  function setBadge(id, status, label) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className = `badge ${status}`;
+    el.textContent = label || (status === 'pass' ? 'PASS' : status === 'opt' ? 'OPT' : 'FAIL');
+  }
+
+  function render() {
+    const text = scriptInput.value;
+    const { results, totalWords, lines, blocks } = runAudit(text);
+    const passed = results.filter(r => r.pass).length;
+
+    // Top metrics
+    scoreBadge.textContent = `${passed}/13 Audit`;
+    scoreBadge.className = `pill ${passed === 13 ? 'pass' : passed >= 9 ? 'warn' : 'fail'}`;
+
+    wordBadge.textContent = `${totalWords} words (130–260)`;
+    wordBadge.className = `pill ${totalWords >= 130 && totalWords <= 260 ? 'pass' : totalWords === 0 ? '' : 'warn'}`;
+
+    timeBadge.textContent = `${formatRuntime(totalWords)} @ 150 WPM`;
+
+    // Gutter
+    const flaggedSet = new Set();
+    results.filter(r => !r.pass).forEach(r => r.lines.forEach(l => flaggedSet.add(l)));
+    gutter.innerHTML = lines.map((_, i) => {
+      const n = i + 1;
+      return `<div class="gutter-line${flaggedSet.has(n) ? ' flagged' : ''}">${n}</div>`;
+    }).join('');
+    gutter.scrollTop = scriptInput.scrollTop;
+
+    // Blueprint Slot Badges
+    const byId = Object.fromEntries(results.map(r => [r.id, r]));
+    setBadge('badge-hook', (byId[1].pass && byId[2].pass && byId[3].pass) ? 'pass' : 'fail');
+    setBadge('badge-lockin', (byId[4].pass && byId[5].pass) ? 'pass' : 'fail');
+    setBadge('badge-body1', (blocks.length >= 2 && byId[6].pass && byId[7].pass) ? 'pass' : 'fail');
+    setBadge('badge-rehook', byId[10].pass ? 'pass' : 'fail');
+    setBadge('badge-body2', byId[9].pass ? 'pass' : 'fail');
+    setBadge('badge-body3', blocks.length >= 5 ? 'pass' : 'opt', blocks.length >= 5 ? 'PRESENT' : 'OPT');
+    setBadge('badge-cta', byId[11].pass ? 'pass' : 'fail');
+
+    // Diagnostics List
+    const failing = results.filter(r => !r.pass);
+    diagSummary.textContent = failing.length === 0
+      ? 'All 13 Audit Rules Passed!'
+      : `${failing.length} Failing Rule${failing.length === 1 ? '' : 's'} — Click a line badge to jump`;
+
+    const toShow = diagFilter === 'failing' ? failing : results;
+    if (toShow.length === 0) {
+      diagList.innerHTML = `<div class="diag-item pass"><div class="diag-num">✓</div><div><div class="diag-rule">13/13 Clean Draft</div><div class="diag-msg">Run the 4-question Human Substance Gate on the right before recording.</div></div><div></div></div>`;
+    } else {
+      diagList.innerHTML = toShow.map(r => {
+        const chips = r.lines.map(ln => `<button class="line-chip" data-jump="${ln}">L${ln}</button>`).join('');
+        return `
+          <div class="diag-item ${r.pass ? 'pass' : 'fail'}">
+            <div class="diag-num">#${r.id}</div>
+            <div>
+              <div class="diag-rule">${r.name}</div>
+              <div class="diag-msg">${escapeHtml(r.message)}</div>
+              ${r.pass ? '' : `<div class="diag-fix">Fix: ${escapeHtml(r.fix)}</div>`}
+            </div>
+            <div>${chips}</div>
+          </div>`;
+      }).join('');
+    }
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function renderRulebook(md, label) {
+    rulebookPreview.textContent = md;
+    rulebookSource.textContent = label;
+    activeAntiWords = parseAntiWordsFromRulebook(md);
+    antiWordChips.innerHTML = activeAntiWords
+      .map(w => `<span class="anti-chip">${escapeHtml(w)}</span>`)
+      .join('');
+    render();
+  }
+
+  // --- Event Listeners ---
+  scriptInput.addEventListener('input', render);
+  scriptInput.addEventListener('scroll', () => { gutter.scrollTop = scriptInput.scrollTop; });
+
+  diagList.addEventListener('click', e => {
+    const btn = e.target.closest('[data-jump]');
+    if (btn) jumpToLine(Number(btn.dataset.jump));
+  });
+
+  tabFailing.addEventListener('click', () => {
+    diagFilter = 'failing';
+    tabFailing.classList.add('active');
+    tabAll.classList.remove('active');
+    render();
+  });
+
+  tabAll.addEventListener('click', () => {
+    diagFilter = 'all';
+    tabAll.classList.add('active');
+    tabFailing.classList.remove('active');
+    render();
+  });
+
+  // Left Sidebar Slot Navigation
+  document.getElementById('slotList').addEventListener('click', e => {
+    const card = e.target.closest('.slot-card');
+    if (!card) return;
+    document.querySelectorAll('.slot-card').forEach(c => c.classList.remove('active'));
+    card.classList.add('active');
+
+    const blocks = extractParagraphBlocks(scriptInput.value);
+    const slot = card.dataset.slot;
+    const totalLines = scriptInput.value.split(/\r?\n/).length;
+
+    if (slot === 'hook') jumpToLine(1);
+    else if (slot === 'lockin') jumpToLine(2);
+    else if (slot === 'body1') jumpToLine(blocks[1]?.startLine || Math.min(5, totalLines));
+    else if (slot === 'rehook') jumpToLine(blocks[2]?.startLine || Math.ceil(totalLines * 0.45));
+    else if (slot === 'body2') jumpToLine(blocks[2]?.startLine || Math.ceil(totalLines * 0.6));
+    else if (slot === 'body3') jumpToLine(blocks[3]?.startLine || Math.ceil(totalLines * 0.8));
+    else if (slot === 'cta') jumpToLine(blocks[blocks.length - 1]?.startLine || totalLines);
+  });
+
+  // Insert Lock-In Starter
+  document.getElementById('btnInsertLockin').addEventListener('click', () => {
+    const pathKey = document.getElementById('lockinPathSelect').value;
+    const starter = LOCKIN_STARTERS[pathKey];
+    const lines = scriptInput.value.split(/\r?\n/);
+    if (lines.length === 1 && lines[0].trim() === '') {
+      scriptInput.value = `Your sharp hook goes here.\n${starter}\n`;
+    } else {
+      lines.splice(1, 0, starter);
+      scriptInput.value = lines.join('\n');
+    }
+    render();
+    jumpToLine(2);
+  });
+
+  // Sample & Flawed Buttons
+  document.getElementById('btnSample').addEventListener('click', () => {
+    scriptInput.value = SAMPLE_13_SCRIPT;
+    render();
+  });
+  document.getElementById('btnFlawed').addEventListener('click', () => {
+    scriptInput.value = FLAWED_DEMO_SCRIPT;
+    render();
+  });
+
+  // Load / Save Drafts
+  const draftFileInput = document.getElementById('draftFileInput');
+  document.getElementById('btnLoadDraft').addEventListener('click', () => draftFileInput.click());
+  draftFileInput.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result || '');
+      if (file.name.endsWith('.json')) {
+        try {
+          const data = JSON.parse(content);
+          scriptInput.value = typeof data.script === 'string' ? data.script : content;
+          if (Array.isArray(data.humanGate)) {
+            document.querySelectorAll('.gate-cb').forEach((cb, i) => {
+              cb.checked = !!data.humanGate[i];
+              cb.closest('.gate-item').classList.toggle('checked', cb.checked);
+            });
+            updateGateCount();
+          }
+        } catch {
+          scriptInput.value = content;
+        }
+      } else {
+        scriptInput.value = content;
+      }
+      render();
+    };
+    reader.readAsText(file);
+    draftFileInput.value = '';
+  });
+
+  function downloadFile(filename, content, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  document.getElementById('btnSaveMd').addEventListener('click', () => {
+    downloadFile('script-draft.md', scriptInput.value, 'text/markdown;charset=utf-8');
+  });
+
+  document.getElementById('btnSaveJson').addEventListener('click', () => {
+    const audit = runAudit(scriptInput.value);
+    const gate = Array.from(document.querySelectorAll('.gate-cb')).map(cb => cb.checked);
+    const payload = {
+      savedAt: new Date().toISOString(),
+      score: `${audit.results.filter(r => r.pass).length}/13`,
+      wordCount: audit.totalWords,
+      estimatedRuntime: formatRuntime(audit.totalWords),
+      humanGate: gate,
+      script: scriptInput.value
+    };
+    downloadFile('script-draft.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+  });
+
+  // Rulebook File Picker
+  const rulebookFileInput = document.getElementById('rulebookFileInput');
+  document.getElementById('btnLoadRulebook').addEventListener('click', () => rulebookFileInput.click());
+  rulebookFileInput.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => renderRulebook(String(reader.result || ''), `Loaded: ${file.name}`);
+    reader.readAsText(file);
+    rulebookFileInput.value = '';
+  });
+
+  // Human Substance Gate
+  function updateGateCount() {
+    const cbs = Array.from(document.querySelectorAll('.gate-cb'));
+    const done = cbs.filter(cb => cb.checked).length;
+    gateCount.textContent = `${done}/4`;
+  }
+  document.querySelectorAll('.gate-cb').forEach(cb => {
+    cb.addEventListener('change', () => {
+      cb.closest('.gate-item').classList.toggle('checked', cb.checked);
+      updateGateCount();
+    });
+  });
+
+  // --- Init ---
+  scriptInput.value = SAMPLE_13_SCRIPT;
+  renderRulebook(DEFAULT_RULEBOOK, 'Built-in default rules active');
+})();
+</script>
+</body>
+</html>
